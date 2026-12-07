@@ -1,0 +1,734 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ski">
+<meta name="theme-color" content="#0b0f14">
+<title>Ski analyzer</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<style>
+:root{--bg:#0b0f14;--ink:#e8eef4;--mut:#8a98a8;--cy:#4fd8ff;--card:#121a23;--line:#223040}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+#stage{position:relative;flex:1;min-height:0;background:#000}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#panel{position:relative;height:24vh;max-height:230px;min-height:130px;background:#070b10;border-top:1px solid var(--line)}
+#rc{position:absolute;inset:0;width:100%;height:100%}
+#bar{display:flex;gap:6px;align-items:center;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:#0b0f14;border-top:1px solid var(--line)}
+#bar input[type=range]{flex:1;min-width:60px;accent-color:var(--cy)}
+button{background:#1a2532;color:var(--ink);border:1px solid #2a3a4c;border-radius:10px;padding:8px 10px;font:600 14px -apple-system,system-ui,sans-serif}
+button.on{background:#0f3a4a;border-color:var(--cy);color:#bff1ff}
+button.big{padding:14px 18px;font-size:17px;background:#0f3a4a;border-color:var(--cy)}
+#tbar{position:absolute;top:8px;left:8px;right:8px;display:flex;gap:6px;justify-content:flex-end;pointer-events:none}
+#tbar button{pointer-events:auto;background:rgba(10,16,22,.75)}
+#hint{position:absolute;left:50%;transform:translateX(-50%);bottom:10px;background:rgba(0,0,0,.72);padding:8px 12px;border-radius:10px;font-size:14px;max-width:92%;text-align:center;display:none}
+#selbar{display:none;gap:8px;align-items:center;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#0b0f14;border-top:1px solid var(--line)}
+#selbar input{flex:1;accent-color:var(--cy)}
+#prog{position:absolute;left:10px;right:10px;top:54px;display:none;background:rgba(0,0,0,.75);border-radius:12px;padding:10px 12px}
+#prog .tr{height:6px;background:#223040;border-radius:3px;margin-top:6px;overflow:hidden}
+#prog .tr div{height:100%;width:0;background:var(--cy)}
+#home{position:fixed;inset:0;z-index:5;background:var(--bg);overflow:auto;padding:calc(18px + env(safe-area-inset-top)) 18px 30px}
+#home h1{margin:0 0 4px;font-size:26px}
+#home p{color:var(--mut);margin:6px 0}
+#home label{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:10px 0;color:var(--ink)}
+select{background:#1a2532;color:var(--ink);border:1px solid #2a3a4c;border-radius:8px;padding:6px 8px;font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:14px 0}
+#off{font-size:13px;color:var(--mut)}
+#sum{position:fixed;inset:0;z-index:6;background:var(--bg);overflow:auto;display:none;padding:calc(12px + env(safe-area-inset-top)) 12px 30px}
+#sum h2{margin:6px 0 10px;font-size:20px}
+#sum h3{margin:18px 0 6px;font-size:15px;color:var(--mut);font-weight:600}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 10px}
+.tile b{display:block;font-size:22px;color:#fff}
+.tile span{font-size:12px;color:var(--mut)}
+.tile i{font-style:normal;font-size:11.5px;color:#6f8093;display:block;margin-top:2px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{padding:5px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--mut);font-weight:600}
+td:first-child,th:first-child{text-align:left}
+tr.p td{color:#6f8093}
+.tw{overflow-x:auto}
+#sum svg text{font:11px -apple-system,system-ui,sans-serif;fill:#9aa7b4}
+.note{font-size:12.5px;color:var(--mut)}
+.note li{margin:4px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="tbar">
+      <button id="b_home">✕</button>
+      <button id="b_zoom" class="on">Zoom</button>
+      <button id="b_skel" class="on">Scheletro</button>
+      <button id="b_resel">Riseleziona</button>
+      <button id="b_kpi">KPI</button>
+    </div>
+    <div id="prog"><div id="ptxt">Analisi…</div><div class="tr"><div id="pbar"></div></div>
+      <div style="margin-top:8px;display:flex;gap:8px"><button id="b_stop">Stop (tieni fin qui)</button></div></div>
+    <div id="hint"></div>
+  </div>
+  <div id="panel"><canvas id="rc"></canvas></div>
+  <div id="bar">
+    <button id="b_play">▶︎</button>
+    <input id="seek" type="range" min="0" max="1000" value="0">
+    <button id="b_rate">1×</button>
+  </div>
+  <div id="selbar">
+    <input id="selt" type="range" min="0" max="1000" value="0">
+    <button id="b_go" class="big">Analizza</button>
+  </div>
+</div>
+
+<div id="home">
+  <h1>Ski analyzer</h1>
+  <p>Analizza la sciata da un video della Galleria: zoom sullo sciatore, angoli di gambe, bacino e busto, ritmo delle curve e traiettoria dei piedi. Tutto sul telefono: il video non esce dall'iPhone.</p>
+  <div class="card">
+    <button id="b_pick" class="big" style="width:100%">Scegli video dalla Galleria</button>
+    <input type="file" id="file" accept="video/*" hidden>
+    <label>Modello pose <select id="model"><option value="lite">Lite (veloce)</option><option value="full" selected>Full</option><option value="heavy">Heavy (preciso)</option></select></label>
+    <label>Fotogrammi analizzati <select id="afps"><option value="15">15 al secondo (veloce)</option><option value="30" selected>30 al secondo</option><option value="60">60 al secondo</option></select></label>
+    <label>Tipo di video <select id="slow"><option value="1" selected>Normale</option><option value="4">Slow-motion ×4 (120 fps)</option><option value="8">Slow-motion ×8 (240 fps)</option></select></label>
+    <div id="off">…</div>
+  </div>
+  <div class="card note">
+    <b style="color:var(--ink)">Come riprendere</b>
+    <ul style="padding-left:18px;margin:6px 0">
+      <li>Meglio da <b>davanti o da dietro</b> lo sciatore (come chi scende dietro di te), telefono dritto e orizzontale rispetto al mondo.</li>
+      <li>Sciatore non troppo piccolo (almeno ~1/6 dell'altezza dell'inquadratura); zoom ottico del telefono se è lontano.</li>
+      <li>Gli angoli sono misurati <b>nel piano dell'immagine</b>: sono stime, affidabili per confrontare curve e uscite tra loro più che come valore assoluto.</li>
+    </ul>
+  </div>
+</div>
+
+<div id="sum"></div>
+<video id="vid" playsinline muted preload="auto" style="position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:0;top:0"></video>
+
+<script type="module">
+// Tutto locale (offline): @mediapipe/tasks-vision 1.2.3 in lib/, modelli in models/
+import { FilesetResolver, PoseLandmarker, ObjectDetector } from "./lib/vision_bundle.mjs";
+const WASM = new URL("lib/wasm", location.href).href;
+const MODEL = v => new URL(`models/pose_landmarker_${v}.task`, location.href).href;
+const DET_MODEL = new URL("models/efficientdet_lite0.tflite", location.href).href;
+const MODELS=["lite","full","heavy"];
+
+// indici MediaPipe (33 punti). Sinistra/destra = dello sciatore
+const NOSE=0, L_SHO=11, R_SHO=12, L_ELB=13, R_ELB=14, L_WRI=15, R_WRI=16, L_HIP=23, R_HIP=24, L_KNE=25, R_KNE=26,
+      L_ANK=27, R_ANK=28, L_HEEL=29, R_HEEL=30, L_TOE=31, R_TOE=32;
+const KEY=[L_SHO,R_SHO,L_HIP,R_HIP,L_KNE,R_KNE,L_ANK,R_ANK];
+const VMIN=0.3;            // visibilità minima di un punto
+const TURN_TH=7;           // isteresi segmentazione curve (gradi di inclinazione)
+const CROP=320;            // lato del ritaglio passato al modello
+const GW=160;              // larghezza immagine ridotta per stimare il movimento della camera
+
+const $=id=>document.getElementById(id);
+const vid=$("vid"), cv=$("cv"), ctx=cv.getContext("2d"), rc=$("rc"), rctx=rc.getContext("2d");
+const pc=document.createElement("canvas"); pc.width=pc.height=CROP; const pctx=pc.getContext("2d");
+const gc=document.createElement("canvas"); const gctx=gc.getContext("2d",{willReadFrequently:true});
+const dc=document.createElement("canvas"); const dctx=dc.getContext("2d");
+const DPR=Math.min(2,window.devicePixelRatio||1);
+
+let vision=null, landmarker=null, detector=null, modelLoaded="", delegateUsed="", tsMs=0;
+let W=0,H=0,dur=0, mode="home", frames=[], S=null, turns=[], K=null, stopReq=false;
+let zoomOn=true, skelOn=true, panelMode="ritmo", dirty=true, lastDrawT=-1;
+
+// ---------- impostazioni ricordate ----------
+for(const id of ["model","afps","slow"]){ const v=localStorage.getItem("ski_"+id); if(v) $(id).value=v; $(id).onchange=()=>localStorage.setItem("ski_"+id,$(id).value); }
+
+// ---------- geometria ----------
+const deg=r=>r*180/Math.PI, hyp=Math.hypot;
+const angV=(a,b)=>deg(Math.atan2(b[0]-a[0], a[1]-b[1]));          // angolo a→b dalla verticale (+ = b a destra nell'immagine)
+function tiltImg(a,b){ const [l,r]=a[0]<b[0]?[a,b]:[b,a]; return deg(Math.atan2(r[1]-l[1], r[0]-l[0])); } // + = lato destro (immagine) più basso
+function ang3(a,b,c){ const u=[a[0]-b[0],a[1]-b[1]], v=[c[0]-b[0],c[1]-b[1]];
+  return deg(Math.acos(Math.max(-1,Math.min(1,(u[0]*v[0]+u[1]*v[1])/(hyp(...u)*hyp(...v)+1e-9))))); }
+const mean=a=>{const b=a.filter(Number.isFinite); return b.length?b.reduce((s,x)=>s+x,0)/b.length:NaN;};
+const sd=a=>{const b=a.filter(Number.isFinite), m=mean(b); return b.length>1?Math.sqrt(b.reduce((s,x)=>s+(x-m)**2,0)/(b.length-1)):NaN;};
+const median=a=>{const b=a.filter(Number.isFinite).sort((x,y)=>x-y); return b.length?(b.length%2?b[b.length>>1]:(b[b.length/2-1]+b[b.length/2])/2):NaN;};
+const f0=(x,d=0)=>Number.isFinite(x)?x.toFixed(d).replace(".",","):"–";
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+
+// ---------- canvas / vista ----------
+let view={vx:0,vy:0,vw:1,vh:1,sc:1};
+function resize(){
+  for(const c of [cv,rc]){ const r=c.getBoundingClientRect(); const w=Math.max(1,Math.round(r.width*DPR)), h=Math.max(1,Math.round(r.height*DPR));
+    if(c.width!==w||c.height!==h){c.width=w;c.height=h;} }
+  dirty=true; if(mode==="select") drawSelect();
+}
+addEventListener("resize",()=>setTimeout(resize,50));
+function fitView(){ const A=cv.width/cv.height;
+  if(W/H>A){ const vh=W/A; view={vx:0,vy:(H-vh)/2,vw:W,vh,sc:cv.width/W}; } else { const vw=H*A; view={vx:(W-vw)/2,vy:0,vw,vh:H,sc:cv.height/H}; } }
+function setView(cx,cy,vh){ const A=cv.width/cv.height; vh=Math.min(vh, Math.max(H, W/A)); const vw=vh*A;
+  // tieni la vista dentro il fotogramma quando possibile
+  cx = vw>=W? W/2 : clamp(cx, vw/2, W-vw/2); cy = vh>=H? H/2 : clamp(cy, vh/2, H-vh/2);
+  view={vx:cx-vw/2,vy:cy-vh/2,vw,vh,sc:cv.height/vh}; }
+const SC=(p)=>[(p[0]-view.vx)*view.sc,(p[1]-view.vy)*view.sc];
+function drawSub(c,src,sx,sy,sw,sh,dx,dy,dw,dh){
+  const x0=Math.max(0,sx), y0=Math.max(0,sy), x1=Math.min(W,sx+sw), y1=Math.min(H,sy+sh);
+  if(x1<=x0||y1<=y0) return; const kx=dw/sw, ky=dh/sh;
+  c.drawImage(src,x0,y0,x1-x0,y1-y0, dx+(x0-sx)*kx, dy+(y0-sy)*ky, (x1-x0)*kx, (y1-y0)*ky);
+}
+function drawFrame(){ ctx.fillStyle="#000"; ctx.fillRect(0,0,cv.width,cv.height); drawSub(ctx,vid,view.vx,view.vy,view.vw,view.vh,0,0,cv.width,cv.height); }
+
+// ---------- video ----------
+let rvfcOK=null, rvfcMiss=0;
+function seekTo(t){ return new Promise(res=>{
+  let done=false; const fin=()=>{ if(!done){done=true;res();} };
+  const onS=()=>{ vid.removeEventListener("seeked",onS);
+    if(vid.requestVideoFrameCallback && rvfcOK!==false){
+      vid.requestVideoFrameCallback(()=>{ rvfcOK=true; fin(); });
+      setTimeout(()=>{ if(!done && rvfcOK===null && ++rvfcMiss>4) rvfcOK=false; fin(); }, rvfcOK?250:90);
+    } else setTimeout(fin,5);
+  };
+  vid.addEventListener("seeked",onS); vid.currentTime=Math.min(t, Math.max(0,dur-0.001)); setTimeout(fin,4000);
+}); }
+const once=(el,ev)=>new Promise(r=>el.addEventListener(ev,r,{once:true}));
+
+// ---------- modelli ----------
+async function ensureModels(){
+  if(!vision) vision=await FilesetResolver.forVisionTasks(WASM);
+  const m=$("model").value;
+  if(modelLoaded!==m){
+    landmarker?.close?.(); landmarker=null;
+    const o=d=>({baseOptions:{modelAssetPath:MODEL(m),delegate:d},runningMode:"VIDEO",numPoses:2,
+      minPoseDetectionConfidence:.4,minPosePresenceConfidence:.4,minTrackingConfidence:.4});
+    try{ landmarker=await PoseLandmarker.createFromOptions(vision,o("GPU")); delegateUsed="GPU"; }
+    catch(e){ console.warn("GPU non disponibile",e); landmarker=await PoseLandmarker.createFromOptions(vision,o("CPU")); delegateUsed="CPU"; }
+    modelLoaded=m;
+  }
+  if(!detector) detector=await ObjectDetector.createFromOptions(vision,{baseOptions:{modelAssetPath:DET_MODEL,delegate:"CPU"},
+      runningMode:"IMAGE",scoreThreshold:.2,maxResults:15,categoryAllowlist:["person"]});
+}
+function detectPeople(){
+  const k=Math.min(1,640/Math.max(W,H)); dc.width=Math.round(W*k); dc.height=Math.round(H*k);
+  dctx.drawImage(vid,0,0,dc.width,dc.height);
+  const r=detector.detect(dc);
+  return (r.detections||[]).map(d=>{const b=d.boundingBox; return {x:b.originX/k,y:b.originY/k,w:b.width/k,h:b.height/k,score:d.categories?.[0]?.score??0};});
+}
+const roiFromBox=b=>({cx:b.x+b.w/2, cy:b.y+b.h/2, s:Math.max(b.w,b.h)*1.5});
+
+// ---------- pose nel ritaglio ----------
+function runPose(r){
+  const x0=r.cx-r.s/2, y0=r.cy-r.s/2;
+  pctx.fillStyle="#000"; pctx.fillRect(0,0,CROP,CROP);
+  drawSub(pctx,vid,x0,y0,r.s,r.s,0,0,CROP,CROP);
+  tsMs+=34; const res=landmarker.detectForVideo(pc,tsMs);
+  if(!res.landmarks?.length) return null;
+  let best=null, bs=-1e9;
+  for(const lm of res.landmarks){
+    const kv=KEY.reduce((s,i)=>s+(lm[i].visibility??1),0)/KEY.length;
+    const hx=(lm[L_HIP].x+lm[R_HIP].x)/2-.5, hy=(lm[L_HIP].y+lm[R_HIP].y)/2-.5;
+    const sc=kv-1.5*hyp(hx,hy); if(sc>bs){bs=sc;best={lm,kv};}
+  }
+  if(best.kv<0.35) return null;
+  const P=new Float32Array(66), V=new Float32Array(33);
+  best.lm.forEach((p,i)=>{ P[2*i]=x0+p.x*r.s; P[2*i+1]=y0+p.y*r.s; V[i]=(p.visibility??1)*(p.x>-.05&&p.x<1.05&&p.y>-.05&&p.y<1.05?1:0); });
+  return plausible(P)?{P,V}:null;
+}
+// scarta pose anatomicamente impossibili per uno sciatore (scambi con lo sfondo, scheletro capovolto)
+function plausible(P){
+  const q=i=>[P[2*i],P[2*i+1]], m=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2], d=(a,b)=>hyp(a[0]-b[0],a[1]-b[1]);
+  const hM=m(q(L_HIP),q(R_HIP)), aM=m(q(L_ANK),q(R_ANK)), sM=m(q(L_SHO),q(R_SHO));
+  if(Math.abs(angV(aM,hM))>70 || Math.abs(angV(hM,sM))>80) return false;
+  for(const [h,k,a] of [[L_HIP,L_KNE,L_ANK],[R_HIP,R_KNE,R_ANK]]){ const r=d(q(k),q(a))/(d(q(h),q(k))+1e-6); if(r<.3||r>3.5) return false; }
+  const leg=d(hM,aM), tr=d(hM,sM); return tr>.25*leg && tr<3*leg;
+}
+function poseBox(P,V){ let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for(let i=0;i<33;i++){ if(V[i]<VMIN||(i>0&&i<11)) continue; const x=P[2*i],y=P[2*i+1]; x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y); }
+  return {cx:(x0+x1)/2, cy:(y0+y1)/2, w:x1-x0, h:y1-y0}; }
+const hipOf=P=>[(P[2*L_HIP]+P[2*R_HIP])/2,(P[2*L_HIP+1]+P[2*R_HIP+1])/2];
+
+// ---------- movimento della camera (block matching robusto sullo sfondo) ----------
+function grabGray(){
+  const gh=Math.max(8,Math.round(GW*H/W)); if(gc.width!==GW||gc.height!==gh){gc.width=GW;gc.height=gh;}
+  gctx.drawImage(vid,0,0,GW,gh); const d=gctx.getImageData(0,0,GW,gh).data, g=new Float32Array(GW*gh);
+  for(let i=0,j=0;i<g.length;i++,j+=4) g[i]=.299*d[j]+.587*d[j+1]+.114*d[j+2];
+  return {g,w:GW,h:gh};
+}
+function estimateMotion(A,B,mask,pred){
+  const w=A.w,h=A.h,a=A.g,b=B.g, PS=12, R=7, pts=[];
+  const px0=Math.round(pred[0]), py0=Math.round(pred[1]);
+  for(let gy=0;gy<6;gy++) for(let gx=0;gx<8;gx++){
+    const x=Math.round((gx+.5)*w/8-PS/2), y=Math.round((gy+.5)*h/6-PS/2);
+    if(x+px0-R<0||y+py0-R<0||x+PS+px0+R>w||y+PS+py0+R>h) continue;
+    if(x+PS>mask.x0&&x<mask.x1&&y+PS>mask.y0&&y<mask.y1) continue;          // salta lo sciatore
+    let m=0,m2=0; for(let yy=0;yy<PS;yy++) for(let xx=0;xx<PS;xx++){const v=a[(y+yy)*w+x+xx]; m+=v; m2+=v*v;}
+    m/=PS*PS; if(Math.sqrt(Math.max(0,m2/(PS*PS)-m*m))<2.2) continue;          // neve senza texture: inutile
+    const sad=new Float32Array((2*R+1)**2); let best=1e9,bi=0,sum=0;
+    for(let dy=-R;dy<=R;dy++) for(let dx=-R;dx<=R;dx++){
+      let s=0; const ox=x+px0+dx, oy=y+py0+dy;
+      for(let yy=0;yy<PS;yy++){ const ra=(y+yy)*w+x, rb=(oy+yy)*w+ox; for(let xx=0;xx<PS;xx++) s+=Math.abs(a[ra+xx]-b[rb+xx]); }
+      const k=(dy+R)*(2*R+1)+dx+R; sad[k]=s; sum+=s; if(s<best){best=s;bi=k;}
+    }
+    const bx=bi%(2*R+1)-R, by=Math.floor(bi/(2*R+1))-R;
+    if(best/(PS*PS)>14 || best>0.6*sum/sad.length) continue;                    // corrispondenza debole
+    const at=(dx,dy)=>sad[(dy+R)*(2*R+1)+dx+R];
+    let sx=0,sy=0;
+    if(Math.abs(bx)<R){const l=at(bx-1,by),c=at(bx,by),r=at(bx+1,by),d=l-2*c+r; if(d>0) sx=clamp(.5*(l-r)/d,-.5,.5);}
+    if(Math.abs(by)<R){const u=at(bx,by-1),c=at(bx,by),dn=at(bx,by+1),d=u-2*c+dn; if(d>0) sy=clamp(.5*(u-dn)/d,-.5,.5);}
+    pts.push({x:x+PS/2,y:y+PS/2,dx:px0+bx+sx,dy:py0+by+sy});
+  }
+  if(pts.length<4) return {tx:pred[0]*.7,ty:pred[1]*.7,s:0,n:pts.length,ok:false};
+  let tx=median(pts.map(p=>p.dx)), ty=median(pts.map(p=>p.dy));
+  const inl=pts.filter(p=>hyp(p.dx-tx,p.dy-ty)<2.5); const cx=w/2, cy=h/2;
+  let s=median(inl.filter(p=>hyp(p.x-cx,p.y-cy)>w*.15).map(p=>((p.dx-tx)*(p.x-cx)+(p.dy-ty)*(p.y-cy))/((p.x-cx)**2+(p.y-cy)**2)));
+  s=Number.isFinite(s)?clamp(s,-.04,.04):0;
+  if(inl.length>=3){ tx=mean(inl.map(p=>p.dx-s*(p.x-cx))); ty=mean(inl.map(p=>p.dy-s*(p.y-cy))); }
+  return {tx,ty,s,n:inl.length,ok:inl.length>=4};
+}
+// G = trasformazione (a,bx,by) dal fotogramma corrente al riferimento (primo fotogramma): p_ref = a*p + b
+function composeG(G,m){
+  const k=W/GW, t=[m.tx*k,m.ty*k], c=[W/2,H/2], am=1/(1+m.s);
+  const bm=[c[0]-(c[0]+t[0])*am, c[1]-(c[1]+t[1])*am];
+  return [G[0]*am, G[0]*bm[0]+G[1], G[0]*bm[1]+G[2]];
+}
+
+// ---------- selezione sciatore ----------
+let selBoxes=[], selRoi=null, drag=null, selT=0, detTimer=0;
+async function enterSelect(t){
+  mode="select"; selRoi=null; selBoxes=[];
+  $("bar").style.display="none"; $("selbar").style.display="flex"; $("tbar").style.display="none"; $("prog").style.display="none";
+  $("selt").value=Math.round(1000*t/dur); selT=t;
+  hint("Tocca lo sciatore da analizzare (o trascina un riquadro intorno a lui). Con la barra scegli il punto di partenza.");
+  await seekTo(t); resize(); drawSelect(); runSelDetect();
+}
+async function runSelDetect(){
+  try{ await ensureModels(); selBoxes=detectPeople().filter(b=>b.h>H*.04); }catch(e){ console.warn(e); selBoxes=[]; }
+  if(mode==="select") drawSelect();
+}
+$("selt").oninput=()=>{ selT=dur*$("selt").value/1000; selRoi=null; clearTimeout(detTimer);
+  seekTo(selT).then(()=>{ drawSelect(); detTimer=setTimeout(runSelDetect,250); }); };
+function drawSelect(){
+  if(!W) return; fitView(); drawFrame();
+  ctx.lineWidth=2*DPR; ctx.font=`600 ${13*DPR}px -apple-system,system-ui`;
+  for(const b of selBoxes){ const [x,y]=SC([b.x,b.y]); ctx.strokeStyle="rgba(255,255,255,.8)"; ctx.setLineDash([6*DPR,4*DPR]);
+    ctx.strokeRect(x,y,b.w*view.sc,b.h*view.sc); ctx.setLineDash([]); }
+  const r=drag?.rect || (selRoi&&{x:selRoi.cx-selRoi.s/2,y:selRoi.cy-selRoi.s/2,w:selRoi.s,h:selRoi.s});
+  if(r){ const [x,y]=SC([r.x,r.y]); ctx.strokeStyle="#4fd8ff"; ctx.lineWidth=3*DPR; ctx.shadowColor="#4fd8ff"; ctx.shadowBlur=10*DPR;
+    ctx.strokeRect(x,y,r.w*view.sc,r.h*view.sc); ctx.shadowBlur=0; }
+  $("b_go").disabled=!selRoi; $("b_go").style.opacity=selRoi?1:.4;
+}
+function toImg(e){ const r=cv.getBoundingClientRect(); return [view.vx+(e.clientX-r.left)*DPR/view.sc, view.vy+(e.clientY-r.top)*DPR/view.sc]; }
+cv.addEventListener("pointerdown",e=>{ if(mode==="select"){ drag={p0:toImg(e),rect:null}; cv.setPointerCapture(e.pointerId);} });
+cv.addEventListener("pointermove",e=>{ if(mode!=="select"||!drag) return; const p=toImg(e), a=drag.p0;
+  if(hyp(p[0]-a[0],p[1]-a[1])*view.sc>15*DPR){ drag.rect={x:Math.min(a[0],p[0]),y:Math.min(a[1],p[1]),w:Math.abs(p[0]-a[0]),h:Math.abs(p[1]-a[1])}; drawSelect(); } });
+cv.addEventListener("pointerup",e=>{
+  if(mode==="select"&&drag){ const p=toImg(e);
+    if(drag.rect&&drag.rect.w>8&&drag.rect.h>8){ selRoi={cx:drag.rect.x+drag.rect.w/2,cy:drag.rect.y+drag.rect.h/2,s:Math.max(drag.rect.w,drag.rect.h)*1.25}; }
+    else { const hit=selBoxes.filter(b=>p[0]>=b.x&&p[0]<=b.x+b.w&&p[1]>=b.y&&p[1]<=b.y+b.h).sort((a,b)=>a.w*a.h-b.w*b.h)[0];
+      selRoi = hit? roiFromBox(hit) : {cx:p[0],cy:p[1],s:Math.min(W,H)*.35}; }
+    drag=null; drawSelect(); hint(selRoi?"Sciatore scelto: premi Analizza (oppure tocca un altro punto)":""); return; }
+  if(mode==="play"&&!e.target.closest?.("button")) togglePlay();
+});
+$("b_go").onclick=()=>{ if(selRoi) analyze(selT,selRoi); };
+
+// ---------- analisi ----------
+async function analyze(t0,roi0){
+  mode="analyze"; stopReq=false; hint("");
+  $("selbar").style.display="none"; $("bar").style.display="none"; $("prog").style.display="block"; $("ptxt").textContent="Carico i modelli…";
+  try{ await ensureModels(); }catch(e){ $("ptxt").textContent="Errore modelli: "+(e.message||e); return; }
+  const step=1/(+$("afps").value);
+  frames=frames.filter(f=>f.t<t0-step/2);
+  let G=frames.length?frames.at(-1).G.slice():[1,0,0], prevGray=null, motion=[0,0], vel=[0,0], lost=0, lastHip=null;
+  if(frames.length){ await seekTo(frames.at(-1).t); prevGray=grabGray(); }
+  let cur={...roi0}; const s0=roi0.s;
+  const n=Math.max(1,Math.floor((dur-t0)/step)+1), tStart=performance.now(); let nOk=0;
+  for(let i=0;i<n&&!stopReq;i++){
+    const t=t0+i*step; await seekTo(t);
+    const gray=grabGray(); let mq=0;
+    if(prevGray){
+      const k=GW/W, m=cur.s*.6*k;
+      const mot=estimateMotion(prevGray,gray,{x0:(cur.cx*k)-m,x1:(cur.cx*k)+m,y0:(cur.cy*k)-m*1.2,y1:(cur.cy*k)+m*1.2},motion);
+      motion=[mot.tx,mot.ty]; G=composeG(G,mot); mq=mot.ok?mot.n:-mot.n;
+    }
+    prevGray=gray;
+    let pose=runPose(cur);
+    if(pose&&lastHip&&lost<3){ const h=hipOf(pose.P); if(hyp(h[0]-lastHip[0]-vel[0],h[1]-lastHip[1]-vel[1])>.45*cur.s) pose=null; }
+    if(!pose&&lost>=2&&lost%3===2){
+      const bs=detectPeople().filter(b=>{const r=roiFromBox(b); return hyp(r.cx-cur.cx,r.cy-cur.cy)<cur.s*1.2 && r.s>cur.s*.35 && r.s<cur.s*2.5;})
+        .sort((a,b)=>hyp(a.x+a.w/2-cur.cx,a.y+a.h/2-cur.cy)-hyp(b.x+b.w/2-cur.cx,b.y+b.h/2-cur.cy));
+      if(bs.length){ const r=roiFromBox(bs[0]); const p2=runPose(r); if(p2){ pose=p2; cur=r; } }
+    }
+    const roiUsed={...cur};
+    if(pose){
+      const bb=poseBox(pose.P,pose.V), h=hipOf(pose.P);
+      if(lastHip&&lost===0) vel=[.5*vel[0]+.5*(h[0]-lastHip[0]), .5*vel[1]+.5*(h[1]-lastHip[1])];
+      lastHip=h; lost=0; nOk++;
+      const ns=Math.max(Math.max(bb.w,bb.h)*1.5, Math.min(W,H)*.06);
+      cur={cx:bb.cx+vel[0], cy:bb.cy+vel[1], s:.6*cur.s+.4*ns};
+    } else {
+      lost++; if(lastHip) lastHip=[lastHip[0]+vel[0],lastHip[1]+vel[1]];
+      cur={cx:cur.cx+vel[0], cy:cur.cy+vel[1], s:Math.min(cur.s*1.1, s0*3, Math.max(W,H))};
+    }
+    frames.push({t,ok:!!pose,P:pose?.P,V:pose?.V,roi:roiUsed,G:G.slice(),mq});
+    if(i%2===0||i===n-1){
+      fitView(); drawFrame(); previewPose(pose,roiUsed);
+      const el=(performance.now()-tStart)/1000, fps=(i+1)/el;
+      $("pbar").style.width=(100*(i+1)/n)+"%";
+      $("ptxt").textContent=`Analisi ${Math.round(100*(i+1)/n)}% · ${f0(t,1)} s / ${f0(dur,1)} s · ${f0(fps,1)} fps · ${delegateUsed} · sciatore trovato ${Math.round(100*nOk/(i+1))}%`;
+      await new Promise(r=>setTimeout(r,0));
+    }
+  }
+  $("prog").style.display="none";
+  post(); enterPlay(t0);
+}
+function previewPose(pose,r){
+  const [x,y]=SC([r.cx-r.s/2,r.cy-r.s/2]); ctx.strokeStyle=pose?"#4fd8ff":"#ff5a5a"; ctx.lineWidth=2*DPR; ctx.strokeRect(x,y,r.s*view.sc,r.s*view.sc);
+  if(!pose) return; ctx.fillStyle="#fff";
+  for(const i of [...KEY,L_HEEL,R_HEEL,L_TOE,R_TOE,NOSE]) if(pose.V[i]>VMIN){ const [a,b]=SC([pose.P[2*i],pose.P[2*i+1]]); ctx.beginPath(); ctx.arc(a,b,2.5*DPR,0,7); ctx.fill(); }
+}
+$("b_stop").onclick=()=>{ stopReq=true; };
+
+// ---------- post-elaborazione: smoothing, angoli, curve, KPI ----------
+function gaussNaN(x,sig){ const n=x.length, r=Math.ceil(3*sig), w=[]; for(let k=-r;k<=r;k++) w.push(Math.exp(-k*k/(2*sig*sig)));
+  const y=new Float64Array(n).fill(NaN);
+  for(let i=0;i<n;i++){ if(!Number.isFinite(x[i])) continue; let s=0,ws=0; for(let k=-r;k<=r;k++){const j=i+k; if(j>=0&&j<n&&Number.isFinite(x[j])){s+=w[k+r]*x[j];ws+=w[k+r];}} y[i]=s/ws; }
+  return y; }
+function fillGaps(x,T,maxGap){ const n=x.length; let last=-1;
+  for(let i=0;i<n;i++){ if(!Number.isFinite(x[i])) continue;
+    if(last>=0&&i-last>1&&T[i]-T[last]<=maxGap) for(let j=last+1;j<i;j++) x[j]=x[last]+(x[i]-x[last])*(T[j]-T[last])/(T[i]-T[last]);
+    last=i; } return x; }
+function fillAll(x){ const n=x.length, y=Array.from(x); let last=-1;
+  for(let i=0;i<n;i++) if(Number.isFinite(y[i])){ if(last<0) for(let j=0;j<i;j++) y[j]=y[i]; else for(let j=last+1;j<i;j++) y[j]=y[last]+(y[i]-y[last])*(j-last)/(i-last); last=i; }
+  if(last>=0) for(let j=last+1;j<n;j++) y[j]=y[last]; return y; }
+
+function post(){
+  const n=frames.length; S=null; turns=[]; K=null; if(n<3) return;
+  const slow=+$("slow").value, T=frames.map(f=>f.t/slow), dt=median(T.slice(1).map((t,i)=>t-T[i]))||1/30;
+  const sig=Math.max(1,0.05/dt);
+  // filtro outlier: un fotogramma la cui inclinazione grezza si scosta >20° dalla mediana dei vicini è scartato
+  const raw=frames.map(f=>{ if(!f.ok) return NaN; const P=f.P, mx=i=>(P[2*i]), my=i=>P[2*i+1];
+    return angV([(mx(L_ANK)+mx(R_ANK))/2,(my(L_ANK)+my(R_ANK))/2],[(mx(L_HIP)+mx(R_HIP))/2,(my(L_HIP)+my(R_HIP))/2]); });
+  const hw=Math.max(2,Math.round(0.15/dt)), bad=frames.map((f,i)=>{ if(!f.ok) return true;
+    const med=median(raw.slice(Math.max(0,i-hw),i+hw+1)); return Math.abs(raw[i]-med)>20; });
+  const X=[],Y=[];
+  for(let j=0;j<33;j++){
+    const x=frames.map((f,i)=>!bad[i]&&f.V[j]>=VMIN?f.P[2*j]:NaN), y=frames.map((f,i)=>!bad[i]&&f.V[j]>=VMIN?f.P[2*j+1]:NaN);
+    X.push(gaussNaN(fillGaps(x,T,.4),sig)); Y.push(gaussNaN(fillGaps(y,T,.4),sig));
+  }
+  const A=()=>new Float64Array(n).fill(NaN);
+  const s={T,X,Y,lean:A(),trunk:A(),shinL:A(),shinR:A(),kneeL:A(),kneeR:A(),pel:A(),sho:A(),stance:A(),fx:A(),side:A(),
+           footL:[],footR:[],refL:[],refR:[],cx:A(),cy:A(),bh:A(),valid:new Uint8Array(n)};
+  const pt=(j,i)=>[X[j][i],Y[j][i]], ok=(j,i)=>Number.isFinite(X[j][i]);
+  const foot=(an,he,to,i)=>ok(he,i)&&ok(to,i)?[(X[he][i]+X[to][i])/2,(Y[he][i]+Y[to][i])/2]:ok(an,i)?pt(an,i):null;
+  for(let i=0;i<n;i++){
+    if(![L_HIP,R_HIP,L_KNE,R_KNE,L_ANK,R_ANK,L_SHO,R_SHO].every(j=>ok(j,i))) { s.footL.push(null); s.footR.push(null); s.refL.push(null); s.refR.push(null); continue; }
+    s.valid[i]=1;
+    const hL=pt(L_HIP,i),hR=pt(R_HIP,i),kL=pt(L_KNE,i),kR=pt(R_KNE,i),aL=pt(L_ANK,i),aR=pt(R_ANK,i),sL=pt(L_SHO,i),sR=pt(R_SHO,i);
+    const fL=foot(L_ANK,L_HEEL,L_TOE,i), fR=foot(R_ANK,R_HEEL,R_TOE,i);
+    const hM=[(hL[0]+hR[0])/2,(hL[1]+hR[1])/2], sM=[(sL[0]+sR[0])/2,(sL[1]+sR[1])/2], fM=[(fL[0]+fR[0])/2,(fL[1]+fR[1])/2];
+    s.lean[i]=angV(fM,hM); s.trunk[i]=angV(hM,sM);
+    s.shinL[i]=angV(aL,kL); s.shinR[i]=angV(aR,kR);
+    s.kneeL[i]=180-ang3(hL,kL,aL); s.kneeR[i]=180-ang3(hR,kR,aR);
+    s.pel[i]=tiltImg(hL,hR); s.sho[i]=tiltImg(sL,sR);
+    const leg=(hyp(hL[0]-kL[0],hL[1]-kL[1])+hyp(kL[0]-aL[0],kL[1]-aL[1])+hyp(hR[0]-kR[0],hR[1]-kR[1])+hyp(kR[0]-aR[0],kR[1]-aR[1]))/2;
+    s.stance[i]=hyp(fL[0]-fR[0],fL[1]-fR[1])/leg;
+    s.fx[i]=(sL[0]-sR[0])+(hL[0]-hR[0]);
+    s.side[i]=Math.abs(sL[0]-sR[0])/(hyp(sM[0]-hM[0],sM[1]-hM[1])+1e-6)<.3?1:0;
+    s.footL.push(fL); s.footR.push(fR);
+    const G=frames[i].G; s.refL.push([G[0]*fL[0]+G[1],G[0]*fL[1]+G[2]]); s.refR.push([G[0]*fR[0]+G[1],G[0]*fR[1]+G[2]]);
+    let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; for(const j of [...KEY,L_HEEL,R_HEEL,L_TOE,R_TOE,NOSE]) if(ok(j,i)){x0=Math.min(x0,X[j][i]);x1=Math.max(x1,X[j][i]);y0=Math.min(y0,Y[j][i]);y1=Math.max(y1,Y[j][i]);}
+    s.cx[i]=(x0+x1)/2; s.cy[i]=(y0+y1)/2; s.bh[i]=Math.max(y1-y0,(x1-x0)*1.2);
+  }
+  // inquadratura dello zoom: centro e dimensione molto smussati
+  const zs=Math.max(1,0.35/dt); s.zx=fillAll(gaussNaN(s.cx,zs)); s.zy=fillAll(gaussNaN(s.cy,zs)); s.zh=fillAll(gaussNaN(s.bh,zs*2));
+  // orientamento: + = sciatore di fronte alla camera (la sua sinistra appare a destra nell'immagine)
+  s.face=Math.sign(s.fx.reduce((a,x)=>a+(Number.isFinite(x)?x:0),0))||1;
+  s.sk=s.lean.map(v=>v*s.face);                        // + = inclinato verso la SUA sinistra
+  s.skS=gaussNaN(fillGaps(Array.from(s.sk),T,.5),Math.max(1,0.08/dt));
+  S=s; segment(); kpis();
+}
+function segment(){
+  const s=S, n=s.T.length, v=s.skS; let state=0, lastZero=null, prev=null, trans=[];
+  for(let i=0;i<n;i++){ const x=v[i]; if(!Number.isFinite(x)){prev=null;continue;}
+    if(prev!==null && Math.sign(x)!==Math.sign(v[prev])&&v[prev]!==0) lastZero=s.T[prev]+(s.T[i]-s.T[prev])*(v[prev]/(v[prev]-x));
+    if(state>=0&&x<-TURN_TH){ if(state===1&&lastZero!==null) trans.push(lastZero); state=-1; }
+    else if(state<=0&&x>TURN_TH){ if(state===-1&&lastZero!==null) trans.push(lastZero); state=1; }
+    prev=i; }
+  const firstT=s.T[s.valid.indexOf(1)], lastT=s.T[s.valid.lastIndexOf(1)];
+  const bounds=[[firstT,trans[0]??lastT,true]]; for(let k=0;k+1<trans.length;k++) bounds.push([trans[k],trans[k+1],false]);
+  if(trans.length) bounds.push([trans.at(-1),lastT,true]);
+  const idx=t=>{let lo=0,hi=n-1; while(lo<hi){const m=(lo+hi)>>1; if(s.T[m]<t) lo=m+1; else hi=m;} return lo;};
+  turns=[];
+  for(const [a,b,partial] of bounds){
+    if(!(b>a)) continue; const i0=idx(a), i1=Math.max(i0,idx(b)-1);
+    let ip=-1, pk=0, nv=0; for(let i=i0;i<=i1;i++){ if(Number.isFinite(v[i])&&s.valid[i]){nv++; if(Math.abs(v[i])>pk){pk=Math.abs(v[i]);ip=i;}} }
+    if(ip<0||pk<TURN_TH) continue;
+    const dir=Math.sign(v[ip]), sg=Math.sign(s.lean[ip])||dir*s.face;     // sg: verso dell'interno curva nell'immagine
+    const inL=dir>0;                                                      // curva a sinistra: interno = gamba sinistra
+    const shinIn=(inL?s.shinL[ip]:s.shinR[ip])*sg, shinOut=(inL?s.shinR[ip]:s.shinL[ip])*sg;
+    let rate=NaN; const it=idx(a); if(!partial&&it>1&&it<n-2){ rate=Math.abs((v[it+1]-v[it-2])/(s.T[it+1]-s.T[it-2])); }
+    turns.push({t0:a,t1:b,dur:b-a,partial:partial||nv/(i1-i0+1)<.7,dir,lbl:dir>0?"SX":"DX",ip,tp:s.T[ip],incl:pk,
+      angul:(s.lean[ip]-s.trunk[ip])*sg, trunk:s.trunk[ip]*sg, shinIn, shinOut, shinDiff:Math.abs(s.shinL[ip]-s.shinR[ip]),
+      kneeIn:inL?s.kneeL[ip]:s.kneeR[ip], kneeOut:inL?s.kneeR[ip]:s.kneeL[ip], pel:s.pel[ip]*sg, sho:s.sho[ip]*sg, stance:s.stance[ip], rate,
+      vt0:frames[i0].t, vtp:frames[ip].t});
+  }
+  let k=0; for(const t of turns) t.num=t.partial?null:++k;
+}
+function kpis(){
+  const C=turns.filter(t=>!t.partial), L=C.filter(t=>t.dir>0), R=C.filter(t=>t.dir<0), g=(a,f)=>mean(a.map(f));
+  const n=S.T.length, nv=S.valid.reduce((a,b)=>a+b,0);
+  K={n:C.length, dur:g(C,t=>t.dur), durSD:sd(C.map(t=>t.dur)), incl:g(C,t=>t.incl), inclL:g(L,t=>t.incl), inclR:g(R,t=>t.incl),
+     durL:g(L,t=>t.dur), durR:g(R,t=>t.dur), angul:g(C,t=>t.angul), shinDiff:g(C,t=>t.shinDiff), kneeIn:g(C,t=>t.kneeIn), kneeOut:g(C,t=>t.kneeOut),
+     pel:g(C,t=>t.pel), sho:g(C,t=>t.sho), stance:g(C,t=>t.stance), rate:g(C,t=>t.rate), cover:nv/n,
+     side:S.side.reduce((a,b)=>a+(b===1?1:0),0)/Math.max(1,nv), span:S.T[n-1]-S.T[0],
+     camOk:frames.filter(f=>f.mq>0).length/Math.max(1,frames.length-1)};
+  K.cad=60/K.dur; K.cv=100*K.durSD/K.dur; K.sym=100*Math.abs(K.inclL-K.inclR)/((K.inclL+K.inclR)/2); K.symDur=100*Math.abs(K.durL-K.durR)/((K.durL+K.durR)/2);
+}
+
+// ---------- riproduzione ----------
+function enterPlay(t){
+  mode="play"; $("bar").style.display="flex"; $("selbar").style.display="none"; $("tbar").style.display="flex"; hint("");
+  resize(); vid.currentTime=t??0; dirty=true;
+  if(!S) hint("Sciatore non trovato: usa Riseleziona su un fotogramma in cui è ben visibile.");
+  else if(K.n<2) hint("Meno di 2 curve complete riconosciute: KPI limitati. Vedi KPI per i dettagli.");
+}
+function frameIdx(vt){ const n=frames.length; if(!n||vt<frames[0].t-.05||vt>frames[n-1].t+.05) return -1;
+  let lo=0,hi=n-1; while(lo<hi){const m=(lo+hi+1)>>1; if(frames[m].t<=vt) lo=m; else hi=m-1;}
+  const i=lo, j=Math.min(n-1,i+1), u=j>i?clamp((vt-frames[i].t)/(frames[j].t-frames[i].t),0,1):0; return i+u; }
+const lerp=(a,i)=>{ const i0=Math.floor(i), i1=Math.min(a.length-1,i0+1), u=i-i0, x=a[i0], y=a[i1];
+  return Number.isFinite(x)&&Number.isFinite(y)?x+(y-x)*u:(u<.5?x:y); };
+function bubble(x,y,txt,col){
+  ctx.font=`700 ${14*DPR}px -apple-system,system-ui`; const w=ctx.measureText(txt).width+14*DPR, h=22*DPR;
+  ctx.fillStyle="rgba(8,14,20,.82)"; ctx.strokeStyle=col; ctx.lineWidth=1.5*DPR;
+  ctx.beginPath(); ctx.roundRect(x-w/2,y-h/2,w,h,h/2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle="#fff"; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillText(txt,x,y+.5*DPR); ctx.textAlign="left"; ctx.textBaseline="alphabetic"; }
+function glowLine(a,b,col,w){ ctx.lineCap="round"; ctx.shadowColor=col; ctx.shadowBlur=14*DPR; ctx.strokeStyle=col; ctx.lineWidth=w*DPR;
+  ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); ctx.shadowBlur=0; ctx.strokeStyle="rgba(255,255,255,.9)"; ctx.lineWidth=w*.35*DPR;
+  ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); }
+function drawPlay(){
+  const vt=vid.currentTime, fi=S?frameIdx(vt):-1;
+  if(zoomOn&&S&&fi>=0) setView(lerp(S.zx,fi),lerp(S.zy,fi),Math.max(lerp(S.zh,fi)*2.4,Math.min(W,H)*.2)); else fitView();
+  drawFrame();
+  if(!S||fi<0){ drawRhythm(vt,-1); return; }
+  const i=Math.round(fi), P=j=>[lerp(S.X[j],fi),lerp(S.Y[j],fi)], okp=j=>Number.isFinite(S.X[j][i]);
+  // tracce dei piedi sulla neve (ultimi 2,5 s, riportate nel fotogramma corrente con il moto della camera)
+  const G=frames[i].G;
+  for(const [arr,col] of [[S.refL,"255,170,60"],[S.refR,"79,216,255"]]){
+    ctx.lineCap="round"; ctx.lineWidth=3*DPR; let prev=null;
+    for(let k=Math.max(0,i-Math.round(2.5/((S.T[1]-S.T[0])||.033)));k<=i;k++){
+      const r=arr[k]; if(!r){prev=null;continue;}
+      const p=SC([(r[0]-G[1])/G[0],(r[1]-G[2])/G[0]]);
+      if(prev){ ctx.strokeStyle=`rgba(${col},${(.15+.75*(1-(i-k)/(2.5*30)))})`; ctx.beginPath(); ctx.moveTo(...prev); ctx.lineTo(...p); ctx.stroke(); }
+      prev=p; }
+  }
+  if(S.valid[i]){
+    const hL=P(L_HIP),hR=P(R_HIP),kL=P(L_KNE),kR=P(R_KNE),aL=P(L_ANK),aR=P(R_ANK),sL=P(L_SHO),sR=P(R_SHO);
+    const hM=[(hL[0]+hR[0])/2,(hL[1]+hR[1])/2], sM=[(sL[0]+sR[0])/2,(sL[1]+sR[1])/2];
+    const fL=S.footL[i]||aL, fR=S.footR[i]||aR, fM=[(fL[0]+fR[0])/2,(fL[1]+fR[1])/2];
+    if(skelOn){
+      ctx.strokeStyle="rgba(255,255,255,.55)"; ctx.lineWidth=2*DPR; ctx.lineCap="round";
+      for(const [a,b] of [[L_SHO,L_ELB],[L_ELB,L_WRI],[R_SHO,R_ELB],[R_ELB,R_WRI],[L_HIP,L_KNE],[R_HIP,R_KNE],[L_SHO,R_SHO]])
+        if(okp(a)&&okp(b)){ ctx.beginPath(); ctx.moveTo(...SC(P(a))); ctx.lineTo(...SC(P(b))); ctx.stroke(); }
+      if(okp(NOSE)){ const n=SC(P(NOSE)); ctx.beginPath(); ctx.arc(n[0],n[1],7*DPR,0,7); ctx.stroke(); }
+      // linea di inclinazione piedi → bacino (tratteggiata)
+      ctx.setLineDash([6*DPR,5*DPR]); ctx.strokeStyle="rgba(255,255,255,.8)"; ctx.beginPath(); ctx.moveTo(...SC(fM)); ctx.lineTo(...SC(hM)); ctx.stroke(); ctx.setLineDash([]);
+    }
+    // tibie (come nel mock), bacino, busto
+    glowLine(SC(aL),SC(kL),"#ffaa3c",7); glowLine(SC(aR),SC(kR),"#4fd8ff",7);
+    glowLine(SC(hL),SC(hR),"#ff5ad2",5); glowLine(SC(hM),SC(sM),"#ffe14f",5);
+    const shL=lerp(S.shinL,fi), shR=lerp(S.shinR,fi), off=26*DPR;
+    // fumetti: tibia sx/dx all'esterno della gamba
+    const kLs=SC(kL), kRs=SC(kR), outL=kLs[0]<kRs[0]?-1:1;
+    bubble(kLs[0]+outL*off, kLs[1]+8*DPR, f0(Math.abs(shL))+"°","#ffaa3c");
+    bubble(kRs[0]-outL*off, kRs[1]+8*DPR, f0(Math.abs(shR))+"°","#4fd8ff");
+    const sMs=SC(sM), hRs=SC(hR), hLs=SC(hL), right=hRs[0]>hLs[0]?hRs:hLs;
+    bubble(sMs[0], sMs[1]-18*DPR, "busto "+f0(Math.abs(lerp(S.trunk,fi)))+"°","#ffe14f");
+    bubble(right[0]+40*DPR, right[1], "bacino "+f0(Math.abs(lerp(S.pel,fi)))+"°","#ff5ad2");
+    const fMs=SC(fM); bubble(fMs[0], fMs[1]+26*DPR, "incl. "+f0(Math.abs(lerp(S.sk,fi)))+"°","#ffffff");
+  }
+  // curve completate (in alto a sinistra)
+  const tr=S.T[i], done=turns.filter(t=>t.num&&t.t1<=tr).slice(-2), curT=turns.find(t=>t.t0<=tr&&tr<t.t1);
+  ctx.font=`800 ${17*DPR}px -apple-system,system-ui`; ctx.fillStyle="#fff"; ctx.shadowColor="#000"; ctx.shadowBlur=6*DPR;
+  let y=24*DPR+48*DPR*0; const lines=done.map(t=>`CURVA ${t.num} ${t.lbl} · ${f0(t.incl)}° · ${f0(t.dur,2)} s`);
+  if(curT) lines.push(`${curT.num?"CURVA "+curT.num:"curva"} ${curT.lbl} in corso…`);
+  lines.forEach((l,k)=>ctx.fillText(l,12*DPR,(64+24*k)*DPR)); ctx.shadowBlur=0;
+  drawRhythm(vt,fi);
+}
+
+// ---------- pannello in basso: ritmo curve / traccia piedi ----------
+function drawRhythm(vt,fi){
+  const w=rc.width,h=rc.height, c=rctx; c.clearRect(0,0,w,h);
+  const g=c.createLinearGradient(0,0,0,h); g.addColorStop(0,"#0a1220"); g.addColorStop(1,"#05080d"); c.fillStyle=g; c.fillRect(0,0,w,h);
+  c.font=`600 ${11*DPR}px -apple-system,system-ui`; c.fillStyle="#7fd9ff";
+  c.fillText(panelMode==="ritmo"?"● RITMO CURVE  (tocca: traccia piedi)":"● TRACCIA PIEDI  (tocca: ritmo curve)",10*DPR,16*DPR);
+  if(!S||fi<0){ c.fillStyle="#5a6a7a"; c.fillText("nessun dato in questo punto del video",10*DPR,h/2); return; }
+  const i=Math.round(fi), tNow=lerp(S.T,fi);
+  if(panelMode==="ritmo"){
+    const MAXA=70, xOf=a=>w/2+clamp(a,-MAXA,MAXA)/MAXA*(w/2-18*DPR), y0=h-16*DPR, y1=28*DPR, WIN=4, yOf=t=>y0-(tNow-t)/WIN*(y0-y1);
+    c.strokeStyle="rgba(120,160,200,.25)"; c.lineWidth=1*DPR; c.fillStyle="#6f8093";
+    for(const a of [-60,-30,0,30,60]){ const x=xOf(a); c.setLineDash(a?[2*DPR,4*DPR]:[]); c.beginPath(); c.moveTo(x,y1); c.lineTo(x,y0); c.stroke();
+      if(a) c.fillText(Math.abs(a)+"°",x-9*DPR,y1-2*DPR); }
+    c.setLineDash([]);
+    // etichette lati: lean<0 (sinistra immagine) corrisponde a sk = -face
+    c.fillStyle="#cfe9ff"; c.font=`700 ${12*DPR}px -apple-system,system-ui`;
+    c.fillText(S.face>0?"DX":"SX",8*DPR,y0); c.fillText(S.face>0?"SX":"DX",w-24*DPR,y0);
+    for(const t of turns){ if(t.t0>tNow-WIN&&t.t0<=tNow){ const y=yOf(t.t0); c.strokeStyle="rgba(255,255,255,.25)"; c.beginPath(); c.moveTo(w/2-8*DPR,y); c.lineTo(w/2+8*DPR,y); c.stroke(); } }
+    const k0=Math.max(0,i-Math.round(WIN/((S.T[1]-S.T[0])||.033))); let prev=null;
+    c.lineCap="round";
+    for(let k=k0;k<=i;k++){ const a=S.skS[k]*S.face; if(!Number.isFinite(a)){prev=null;continue;}
+      const p=[xOf(a),yOf(S.T[k])];
+      if(prev){ const u=1-(tNow-S.T[k])/WIN; c.strokeStyle=`rgba(79,216,255,${.1+.9*u})`; c.lineWidth=(1.5+5*u)*DPR; c.shadowColor="#4fd8ff"; c.shadowBlur=10*DPR*u;
+        c.beginPath(); c.moveTo(...prev); c.lineTo(...p); c.stroke(); }
+      prev=p; }
+    c.shadowBlur=0;
+    const a=lerp(S.skS,fi)*S.face;
+    if(Number.isFinite(a)){ c.shadowColor="#bff1ff"; c.shadowBlur=18*DPR; c.fillStyle="#fff"; c.beginPath(); c.arc(xOf(a),y0,6*DPR,0,7); c.fill(); c.shadowBlur=0;
+      c.font=`700 ${13*DPR}px -apple-system,system-ui`; c.fillStyle="#fff"; c.fillText(`${f0(Math.abs(a))}°`,xOf(a)+(a>0?-38:12)*DPR,y0-10*DPR); }
+  } else {
+    // traccia dei piedi in coordinate "neve" (compensando il moto della camera)
+    const pts=[]; for(let k=0;k<S.T.length;k++){ for(const r of [S.refL[k],S.refR[k]]) if(r) pts.push(r); }
+    if(pts.length<2) return;
+    let x0=Math.min(...pts.map(p=>p[0])),x1=Math.max(...pts.map(p=>p[0])),yA=Math.min(...pts.map(p=>p[1])),yB=Math.max(...pts.map(p=>p[1]));
+    const pad=22*DPR, sc=Math.min((w-2*pad)/Math.max(1,x1-x0),(h-pad-26*DPR)/Math.max(1,yB-yA));
+    const ox=(w-(x1-x0)*sc)/2, oy=26*DPR+((h-pad-26*DPR)-(yB-yA)*sc)/2, M=p=>[ox+(p[0]-x0)*sc, oy+(p[1]-yA)*sc];
+    for(const [arr,col] of [[S.refL,"255,170,60"],[S.refR,"79,216,255"]]){
+      for(const pass of [0,1]){ c.beginPath(); let st=false;
+        for(let k=0;k<=(pass?i:S.T.length-1);k++){ const r=arr[k]; if(!r){st=false;continue;} const p=M(r); if(st) c.lineTo(...p); else {c.moveTo(...p); st=true;} }
+        c.strokeStyle=pass?`rgb(${col})`:`rgba(${col},.18)`; c.lineWidth=(pass?2.5:1.5)*DPR; c.shadowColor=`rgb(${col})`; c.shadowBlur=pass?8*DPR:0; c.stroke(); c.shadowBlur=0; }
+      const r=arr[i]; if(r){ const p=M(r); c.fillStyle="#fff"; c.beginPath(); c.arc(p[0],p[1],4*DPR,0,7); c.fill(); }
+    }
+    c.fillStyle="#6f8093"; c.font=`600 ${10*DPR}px -apple-system,system-ui`;
+    c.fillText("arancio = piede sx · azzurro = piede dx · prospettiva non corretta",10*DPR,h-6*DPR);
+  }
+}
+rc.addEventListener("click",()=>{ panelMode=panelMode==="ritmo"?"traccia":"ritmo"; dirty=true; });
+
+// ---------- loop di disegno e comandi ----------
+function loop(){
+  if(mode==="play"){ const vt=vid.currentTime; if(dirty||vt!==lastDrawT||!vid.paused){ drawPlay(); lastDrawT=vt; dirty=false;
+      if(!seeking) $("seek").value=Math.round(1000*vt/dur); $("b_play").textContent=vid.paused?"▶︎":"❚❚"; } }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+let seeking=false;
+vid.addEventListener("seeked",()=>{ dirty=true; });
+function togglePlay(){ if(vid.paused){ if(vid.ended||vid.currentTime>=dur-.05) vid.currentTime=frames[0]?.t??0; vid.play().catch(()=>{}); } else vid.pause(); }
+$("b_play").onclick=togglePlay;
+$("seek").oninput=()=>{ seeking=true; vid.pause(); vid.currentTime=dur*$("seek").value/1000; dirty=true; };
+$("seek").onchange=()=>{ seeking=false; };
+const RATES=[1,.5,.25]; let ri=0; $("b_rate").onclick=()=>{ ri=(ri+1)%RATES.length; vid.playbackRate=RATES[ri]; $("b_rate").textContent=String(RATES[ri]).replace(".",",")+"×"; };
+$("b_zoom").onclick=()=>{ zoomOn=!zoomOn; $("b_zoom").classList.toggle("on",zoomOn); dirty=true; };
+$("b_skel").onclick=()=>{ skelOn=!skelOn; $("b_skel").classList.toggle("on",skelOn); dirty=true; };
+$("b_resel").onclick=()=>{ vid.pause(); enterSelect(vid.currentTime); };
+$("b_home").onclick=()=>{ vid.pause(); mode="home"; $("home").style.display="block"; };
+$("b_kpi").onclick=()=>{ vid.pause(); showSummary(); };
+function hint(t){ $("hint").textContent=t; $("hint").style.display=t?"block":"none"; }
+
+// ---------- scelta del video ----------
+$("b_pick").onclick=()=>$("file").click();
+$("file").onchange=async e=>{
+  const f=e.target.files[0]; if(!f) return; e.target.value="";
+  frames=[]; S=null; turns=[]; K=null;
+  if(vid.src) URL.revokeObjectURL(vid.src);
+  vid.src=URL.createObjectURL(f); vid.load();
+  $("home").style.display="none"; mode="loading"; resize(); hint("Apro il video…");
+  // iOS: con i blob locali a volte arriva solo loadedmetadata finché il video non viene avviato o spostato
+  try{ await Promise.race([once(vid,"loadedmetadata"),new Promise((_,j)=>setTimeout(()=>j(new Error("timeout")),15000))]); }
+  catch(err){ hint("Impossibile aprire il video ("+err.message+"). Formato non supportato da Safari?"); return; }
+  try{ await vid.play(); vid.pause(); }catch{}
+  if(!(vid.duration>0)||!vid.videoWidth){ hint("Video senza immagini o durata sconosciuta"); return; }
+  W=vid.videoWidth; H=vid.videoHeight; dur=vid.duration;
+  ensureModels().catch(e=>hint("Errore modelli: "+e.message));
+  enterSelect(Math.min(.1,dur/2));
+};
+
+// ---------- riepilogo KPI ----------
+function showSummary(){
+  const el=$("sum"); el.style.display="block";
+  if(!S||!K){ el.innerHTML=`<h2>KPI</h2><p class="note">Nessun dato: analizza prima un video.</p><div class="row"><button id="s_close">Chiudi</button></div>`; $("s_close").onclick=()=>el.style.display="none"; return; }
+  const tile=(v,lab,info="")=>`<div class="tile"><b>${v}</b><span>${lab}</span>${info?`<i>${info}</i>`:""}</div>`;
+  const C=turns.filter(t=>!t.partial);
+  el.innerHTML=`<h2>Analisi della discesa</h2>
+  <div class="tiles">
+   ${tile(K.n,"curve complete",`su ${f0(K.span,1)} s analizzati`)}
+   ${tile(f0(K.dur,2)+" s","durata media curva",`± ${f0(K.durSD,2)} s · SX ${f0(K.durL,2)} / DX ${f0(K.durR,2)}`)}
+   ${tile(f0(K.cad,0)+"/min","cadenza",`regolarità: CV ${f0(K.cv,0)}% (più basso = più costante)`)}
+   ${tile(f0(K.incl,0)+"°","inclinazione max media",`SX ${f0(K.inclL,0)}° · DX ${f0(K.inclR,0)}°`)}
+   ${tile(f0(K.sym,0)+"%","asimmetria SX/DX inclinazione",`durata: ${f0(K.symDur,0)}%`)}
+   ${tile(f0(K.angul,0)+"°","angolazione anca all'apice","gambe più inclinate del busto = +")}
+   ${tile(f0(K.rate,0)+"°/s","rapidità cambio spigolo","velocità di passaggio da un lato all'altro")}
+   ${tile(f0(K.shinDiff,0)+"°","parallelismo tibie","differenza tra le tibie all'apice (0 = parallele)")}
+   ${tile(f0(K.kneeOut,0)+"° / "+f0(K.kneeIn,0)+"°","flessione ginocchio est./int.","stima 2D: da davanti è sottostimata")}
+   ${tile(f0(K.pel,0)+"° / "+f0(K.sho,0)+"°","bacino / spalle verso l'interno","inclinazione della linea rispetto all'orizzontale")}
+   ${tile(f0(K.stance,2),"larghezza base","distanza piedi / lunghezza gamba")}
+   ${tile(Math.round(100*K.cover)+"%","fotogrammi con sciatore",`camera: moto stimato nel ${Math.round(100*K.camOk)}% · vista laterale ${Math.round(100*K.side)}%`)}
+  </div>
+  <h3>Inclinazione nel tempo (sopra = verso la sinistra dello sciatore)</h3>${svgLean()}
+  <h3>Inclinazione massima per curva</h3>${svgBars(C)}
+  <h3>Curve (tocca una riga per vederla)</h3>
+  <div class="tw"><table><tr><th>#</th><th>lato</th><th>inizio s</th><th>durata s</th><th>incl.°</th><th>angol.°</th><th>tibia int/est°</th><th>ginocchio est/int°</th><th>bacino°</th><th>spalle°</th></tr>
+  ${turns.map((t,k)=>`<tr data-k="${k}" class="${t.partial?"p":""}"><td>${t.num??"(parz.)"}</td><td>${t.lbl}</td><td>${f0(t.t0,2)}</td><td>${f0(t.dur,2)}</td><td>${f0(t.incl)}</td><td>${f0(t.angul)}</td><td>${f0(t.shinIn)}/${f0(t.shinOut)}</td><td>${f0(t.kneeOut)}/${f0(t.kneeIn)}</td><td>${f0(t.pel)}</td><td>${f0(t.sho)}</td></tr>`).join("")}
+  <tr><td><b>media</b></td><td></td><td></td><td>${f0(K.dur,2)}</td><td>${f0(K.incl)}</td><td>${f0(K.angul)}</td><td>${f0(mean(C.map(t=>t.shinIn)))}/${f0(mean(C.map(t=>t.shinOut)))}</td><td>${f0(K.kneeOut)}/${f0(K.kneeIn)}</td><td>${f0(K.pel)}</td><td>${f0(K.sho)}</td></tr></table></div>
+  <h3>Come leggere i numeri (limiti)</h3>
+  <ul class="note">
+   <li><b>Curva</b> = tra due cambi di spigolo, cioè tra due passaggi dell'inclinazione per lo zero (con isteresi di ${TURN_TH}°). La prima e l'ultima, tagliate dal video, sono escluse dai KPI.</li>
+   <li><b>Inclinazione</b> = linea piedi → centro bacino rispetto alla verticale dell'<i>immagine</i>. Se il telefono è storto o la ripresa è di lato, l'angolo è falsato. Ripresa da davanti/dietro: buona stima; di lato: quasi inutile.</li>
+   <li><b>Angolazione</b> = inclinazione delle gambe meno quella del busto: positiva se il busto resta più verticale (angolazione d'anca).</li>
+   <li>Tutti gli angoli sono <b>proiezioni 2D</b>: la flessione delle ginocchia vista da davanti è sottostimata, e una camera dall'alto/basso cambia le pendenze. Usali per confrontare curve, lati e discese riprese in modo simile.</li>
+   <li><b>Traccia piedi</b>: il moto della camera è stimato dallo sfondo (traslazione + zoom). Su neve uniforme o con panning veloce la stima deriva: forma indicativa, non una mappa.</li>
+   <li>Slow-motion: imposta "Tipo di video" nella schermata iniziale, altrimenti le durate risultano moltiplicate.</li>
+  </ul>
+  <div class="row"><button id="s_close" class="big">Chiudi</button><button id="s_csv">Esporta CSV</button></div>`;
+  $("s_close").onclick=()=>el.style.display="none";
+  $("s_csv").onclick=exportCSV;
+  el.querySelectorAll("tr[data-k]").forEach(r=>r.onclick=()=>{ const t=turns[+r.dataset.k]; vid.currentTime=t.vt0; el.style.display="none"; dirty=true; });
+}
+function svgLean(){
+  const Wd=680,Hd=170,pl=34,pr=8,pt=10,pb=22, T=S.T, t0=T[0], t1=T.at(-1), M=60;
+  const x=t=>pl+(t-t0)/(t1-t0||1)*(Wd-pl-pr), y=a=>pt+(1-(clamp(a,-M,M)+M)/(2*M))*(Hd-pt-pb);
+  let d="", st=false; for(let k=0;k<T.length;k++){ const a=S.skS[k]; if(!Number.isFinite(a)){st=false;continue;} d+=(st?"L":"M")+x(T[k]).toFixed(1)+" "+y(a).toFixed(1); st=true; }
+  const bands=turns.map(t=>`<rect x="${x(t.t0)}" y="${pt}" width="${Math.max(0,x(t.t1)-x(t.t0))}" height="${Hd-pt-pb}" fill="${t.dir>0?"#ffaa3c":"#4fd8ff"}" opacity="${t.partial?.04:.1}"/>`).join("");
+  const grid=[-60,-30,0,30,60].map(a=>`<line x1="${pl}" x2="${Wd-pr}" y1="${y(a)}" y2="${y(a)}" stroke="#223040" ${a?'stroke-dasharray="3 4"':""}/><text x="${pl-4}" y="${y(a)+4}" text-anchor="end">${a>0?"SX ":a<0?"DX ":""}${Math.abs(a)}°</text>`).join("");
+  const pk=turns.filter(t=>t.num).map(t=>`<circle cx="${x(t.tp)}" cy="${y(t.dir*t.incl)}" r="3" fill="#fff"/><text x="${x(t.tp)}" y="${y(t.dir*t.incl)+(t.dir>0?-6:14)}" text-anchor="middle">${t.num}</text>`).join("");
+  const xt=[]; for(let s=Math.ceil(t0);s<=t1;s+=Math.max(1,Math.round((t1-t0)/8))) xt.push(`<text x="${x(s)}" y="${Hd-6}" text-anchor="middle">${s}s</text>`);
+  return `<svg viewBox="0 0 ${Wd} ${Hd}" width="100%">${bands}${grid}<path d="${d}" fill="none" stroke="#4fd8ff" stroke-width="2"/>${pk}${xt.join("")}</svg>`;
+}
+function svgBars(C){
+  if(!C.length) return `<p class="note">Nessuna curva completa.</p>`;
+  const Wd=680,Hd=150,pl=30,pb=20,pt=10,bw=(Wd-pl-10)/C.length, M=Math.max(60,...C.map(t=>t.incl));
+  const y=v=>pt+(1-v/M)*(Hd-pt-pb);
+  return `<svg viewBox="0 0 ${Wd} ${Hd}" width="100%">${[0,20,40,60].map(v=>`<line x1="${pl}" x2="${Wd-10}" y1="${y(v)}" y2="${y(v)}" stroke="#223040"/><text x="${pl-4}" y="${y(v)+4}" text-anchor="end">${v}°</text>`).join("")}
+  <line x1="${pl}" x2="${Wd-10}" y1="${y(K.incl)}" y2="${y(K.incl)}" stroke="#fff" stroke-dasharray="4 4" opacity=".5"/>
+  ${C.map((t,k)=>`<rect x="${pl+k*bw+bw*.15}" y="${y(t.incl)}" width="${bw*.7}" height="${Hd-pb-y(t.incl)}" rx="3" fill="${t.dir>0?"#ffaa3c":"#4fd8ff"}"/><text x="${pl+k*bw+bw/2}" y="${Hd-6}" text-anchor="middle">${t.num}${t.lbl[0]}</text>`).join("")}</svg>
+  <p class="note">arancio = curva a sinistra · azzurro = curva a destra · tratteggio = media</p>`;
+}
+async function exportCSV(){
+  const r=v=>Number.isFinite(v)?(+v.toFixed(3)).toString():"";
+  let s="# curve\nn;lato;parziale;inizio_s;fine_s;durata_s;incl_max_deg;angolazione_deg;busto_deg;tibia_int_deg;tibia_est_deg;diff_tibie_deg;ginocchio_int_deg;ginocchio_est_deg;bacino_deg;spalle_deg;base;cambio_spigolo_deg_s\n";
+  for(const t of turns) s+=[t.num??"",t.lbl,t.partial?1:0,r(t.t0),r(t.t1),r(t.dur),r(t.incl),r(t.angul),r(t.trunk),r(t.shinIn),r(t.shinOut),r(t.shinDiff),r(t.kneeIn),r(t.kneeOut),r(t.pel),r(t.sho),r(t.stance),r(t.rate)].join(";")+"\n";
+  s+="\n# fotogrammi (angoli nell'immagine; incl_sciatore + = verso la sua sinistra)\nt_s;valido;incl_sciatore_deg;busto_deg;tibia_sx_deg;tibia_dx_deg;ginocchio_sx_deg;ginocchio_dx_deg;bacino_deg;spalle_deg;base;piede_sx_x;piede_sx_y;piede_dx_x;piede_dx_y\n";
+  for(let i=0;i<S.T.length;i++) s+=[r(S.T[i]),S.valid[i],r(S.sk[i]),r(S.trunk[i]),r(S.shinL[i]),r(S.shinR[i]),r(S.kneeL[i]),r(S.kneeR[i]),r(S.pel[i]),r(S.sho[i]),r(S.stance[i]),
+    r(S.refL[i]?.[0]),r(S.refL[i]?.[1]),r(S.refR[i]?.[0]),r(S.refR[i]?.[1])].join(";")+"\n";
+  const name=`sciata_${new Date().toISOString().slice(0,16).replace(/[-:T]/g,"")}.csv`, file=new File([s],name,{type:"text/csv"});
+  try{ if(navigator.canShare?.({files:[file]})){ await navigator.share({files:[file],title:name}); return; } }catch(e){ if(e.name==="AbortError") return; }
+  const a=document.createElement("a"); a.href=URL.createObjectURL(file); a.download=name; a.click();
+}
+
+// ---------- offline ----------
+async function offlineStatus(){
+  if(!("caches" in window)) return;
+  const have={}; for(const v of MODELS) have[v]=!!(await caches.match(MODEL(v),{ignoreSearch:true}));
+  const core=!!(await caches.match(WASM+"/vision_wasm_internal.wasm")) && !!(await caches.match(DET_MODEL));
+  for(const o of $("model").options){ o.textContent=o.textContent.replace(/ ·.*$/,""); if(!have[o.value]) o.textContent+=navigator.onLine?" · si salva al primo uso":" · non scaricato"; }
+  const ok=core&&have.lite&&have.full;
+  $("off").textContent=ok?`Offline pronto ✓ (${MODELS.filter(v=>have[v]).join(", ")})`:"Download per uso offline in corso…";
+  if(!ok) setTimeout(offlineStatus,2000);
+}
+if("serviceWorker" in navigator && window.isSecureContext){
+  navigator.serviceWorker.register("sw.js").then(()=>navigator.serviceWorker.ready).then(offlineStatus)
+    .catch(e=>{$("off").textContent="Offline non disponibile: "+e.message;});
+  navigator.storage?.persist?.();
+} else $("off").textContent="Offline non disponibile (serve HTTPS)";
+addEventListener("online",offlineStatus); addEventListener("offline",offlineStatus);
+// per i test automatici
+window.__ski={get frames(){return frames},get S(){return S},get turns(){return turns},get K(){return K},analyze,enterSelect,get mode(){return mode}};
+</script>
+</body>
+</html>

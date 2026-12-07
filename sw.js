@@ -1,6 +1,6 @@
 // Service worker Ski analyzer: precache di app, MediaPipe (JS + wasm) e modelli -> funziona offline.
 // Dopo ogni modifica ai file cambia VERSION, altrimenti i telefoni restano sulla versione in cache.
-const VERSION = "ski-v1";
+const VERSION = "ski-v2";
 const CORE = [
   "./",
   "./index.html",

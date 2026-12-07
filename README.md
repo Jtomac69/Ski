@@ -7,7 +7,9 @@ per trovare le persone, tutto in locale. **Il video non esce dal telefono** e no
 
 ## Uso
 1. *Scegli video dalla Galleria* (Modello: Full; 30 fotogrammi/s; per gli slow-motion imposta il fattore ×4/×8).
-2. **Tocca lo sciatore** (riquadri tratteggiati = persone trovate) o trascina un riquadro intorno a lui.
+2. **Tocca lo sciatore** (riquadri tratteggiati = persone trovate). Se è piccolo: **due dita** per ingrandire
+   (o i tasti −/+, *Adatta* per tornare a tutto il fotogramma), **un dito** per spostarti; ▭ = disegna un riquadro.
+   Toccando da ingrandito, il ritaglio iniziale è proporzionato allo zoom.
    Con la barra scegli il fotogramma da cui partire. → *Analizza*.
 3. Analisi fotogramma per fotogramma (barra di avanzamento; *Stop* tiene quanto analizzato).
 4. Riproduzione (1×, 0,5×, 0,25×, barra di scorrimento):

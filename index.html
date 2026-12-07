@@ -29,7 +29,8 @@ button.big{padding:14px 18px;font-size:17px;background:#0f3a4a;border-color:var(
 #tbar button{pointer-events:auto;background:rgba(10,16,22,.75)}
 #hint{position:absolute;left:50%;transform:translateX(-50%);bottom:10px;background:rgba(0,0,0,.72);padding:8px 12px;border-radius:10px;font-size:14px;max-width:92%;text-align:center;display:none}
 #selbar{display:none;gap:8px;align-items:center;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#0b0f14;border-top:1px solid var(--line)}
-#selbar input{flex:1;accent-color:var(--cy)}
+#selbar input{flex:1;min-width:50px;accent-color:var(--cy)}
+#selbar button{padding:8px 9px}
 #prog{position:absolute;left:10px;right:10px;top:54px;display:none;background:rgba(0,0,0,.75);border-radius:12px;padding:10px 12px}
 #prog .tr{height:6px;background:#223040;border-radius:3px;margin-top:6px;overflow:hidden}
 #prog .tr div{height:100%;width:0;background:var(--cy)}
@@ -82,6 +83,7 @@ tr.p td{color:#6f8093}
     <button id="b_rate">1×</button>
   </div>
   <div id="selbar">
+    <button id="z_out">−</button><button id="z_in">+</button><button id="z_fit">Adatta</button><button id="b_box">▭</button>
     <input id="selt" type="range" min="0" max="1000" value="0">
     <button id="b_go" class="big">Analizza</button>
   </div>
@@ -290,12 +292,30 @@ function composeG(G,m){
 }
 
 // ---------- selezione sciatore ----------
-let selBoxes=[], selRoi=null, drag=null, selT=0, detTimer=0;
+let selBoxes=[], selRoi=null, drag=null, selT=0, detTimer=0, boxMode=false;
+// zoom della selezione: z = ingrandimento rispetto a "Adatta", (zx,zy) = centro in coordinate video
+let sz={z:1,zx:0,zy:0}; const ptrs=new Map(); let pinch=null;
+function selView(){ fitView(); if(sz.z<=1.001){ sz.z=1; return; }
+  const sc=view.sc*sz.z, vw=cv.width/sc, vh=cv.height/sc;
+  sz.zx=clamp(sz.zx, Math.min(vw/2,W/2), Math.max(W-vw/2,W/2)); sz.zy=clamp(sz.zy, Math.min(vh/2,H/2), Math.max(H-vh/2,H/2));
+  view={vx:sz.zx-vw/2, vy:sz.zy-vh/2, vw, vh, sc}; }
+function zoomAt(f,px,py){ // px,py = pixel canvas da tenere fermi
+  const ix=view.vx+px/view.sc, iy=view.vy+py/view.sc; fitView(); const base=view.sc;
+  sz.z=clamp(sz.z*f,1,Math.max(1,12)); const sc=base*sz.z;
+  sz.zx=ix-px/sc+cv.width/(2*sc); sz.zy=iy-py/sc+cv.height/(2*sc); drawSelect(); }
+const canvasXY=e=>{ const r=cv.getBoundingClientRect(); return [(e.clientX-r.left)*DPR,(e.clientY-r.top)*DPR]; };
+$("z_in").onclick=()=>zoomAt(2,cv.width/2,cv.height/2);
+$("z_out").onclick=()=>zoomAt(.5,cv.width/2,cv.height/2);
+$("z_fit").onclick=()=>{ sz.z=1; drawSelect(); };
+$("b_box").onclick=()=>{ boxMode=!boxMode; $("b_box").classList.toggle("on",boxMode);
+  hint(boxMode?"Trascina un riquadro intorno allo sciatore":"Tocca lo sciatore · due dita per ingrandire · un dito per spostarti"); };
+cv.addEventListener("wheel",e=>{ if(mode!=="select") return; e.preventDefault(); const [x,y]=canvasXY(e); zoomAt(e.deltaY<0?1.25:.8,x,y); },{passive:false});
 async function enterSelect(t){
   mode="select"; selRoi=null; selBoxes=[];
   $("bar").style.display="none"; $("selbar").style.display="flex"; $("tbar").style.display="none"; $("prog").style.display="none";
   $("selt").value=Math.round(1000*t/dur); selT=t;
-  hint("Tocca lo sciatore da analizzare (o trascina un riquadro intorno a lui). Con la barra scegli il punto di partenza.");
+  sz.z=1; boxMode=false; $("b_box").classList.remove("on");
+  hint("Tocca lo sciatore. Se è piccolo: due dita (o +) per ingrandire, un dito per spostarti; ▭ per disegnare un riquadro. La barra sceglie il punto di partenza.");
   await seekTo(t); resize(); drawSelect(); runSelDetect();
 }
 async function runSelDetect(){
@@ -305,7 +325,7 @@ async function runSelDetect(){
 $("selt").oninput=()=>{ selT=dur*$("selt").value/1000; selRoi=null; clearTimeout(detTimer);
   seekTo(selT).then(()=>{ drawSelect(); detTimer=setTimeout(runSelDetect,250); }); };
 function drawSelect(){
-  if(!W) return; fitView(); drawFrame();
+  if(!W) return; selView(); drawFrame();
   ctx.lineWidth=2*DPR; ctx.font=`600 ${13*DPR}px -apple-system,system-ui`;
   for(const b of selBoxes){ const [x,y]=SC([b.x,b.y]); ctx.strokeStyle="rgba(255,255,255,.8)"; ctx.setLineDash([6*DPR,4*DPR]);
     ctx.strokeRect(x,y,b.w*view.sc,b.h*view.sc); ctx.setLineDash([]); }
@@ -315,17 +335,39 @@ function drawSelect(){
   $("b_go").disabled=!selRoi; $("b_go").style.opacity=selRoi?1:.4;
 }
 function toImg(e){ const r=cv.getBoundingClientRect(); return [view.vx+(e.clientX-r.left)*DPR/view.sc, view.vy+(e.clientY-r.top)*DPR/view.sc]; }
-cv.addEventListener("pointerdown",e=>{ if(mode==="select"){ drag={p0:toImg(e),rect:null}; cv.setPointerCapture(e.pointerId);} });
-cv.addEventListener("pointermove",e=>{ if(mode!=="select"||!drag) return; const p=toImg(e), a=drag.p0;
-  if(hyp(p[0]-a[0],p[1]-a[1])*view.sc>15*DPR){ drag.rect={x:Math.min(a[0],p[0]),y:Math.min(a[1],p[1]),w:Math.abs(p[0]-a[0]),h:Math.abs(p[1]-a[1])}; drawSelect(); } });
-cv.addEventListener("pointerup",e=>{
-  if(mode==="select"&&drag){ const p=toImg(e);
-    if(drag.rect&&drag.rect.w>8&&drag.rect.h>8){ selRoi={cx:drag.rect.x+drag.rect.w/2,cy:drag.rect.y+drag.rect.h/2,s:Math.max(drag.rect.w,drag.rect.h)*1.25}; }
-    else { const hit=selBoxes.filter(b=>p[0]>=b.x&&p[0]<=b.x+b.w&&p[1]>=b.y&&p[1]<=b.y+b.h).sort((a,b)=>a.w*a.h-b.w*b.h)[0];
-      selRoi = hit? roiFromBox(hit) : {cx:p[0],cy:p[1],s:Math.min(W,H)*.35}; }
-    drag=null; drawSelect(); hint(selRoi?"Sciatore scelto: premi Analizza (oppure tocca un altro punto)":""); return; }
-  if(mode==="play"&&!e.target.closest?.("button")) togglePlay();
+cv.addEventListener("pointerdown",e=>{
+  if(mode!=="select") return; cv.setPointerCapture(e.pointerId); ptrs.set(e.pointerId,canvasXY(e));
+  if(ptrs.size===2){ const [a,b]=[...ptrs.values()]; drag=null;
+    pinch={d:hyp(a[0]-b[0],a[1]-b[1]), m:[(a[0]+b[0])/2,(a[1]+b[1])/2]}; }
+  else if(ptrs.size===1){ drag={p0:toImg(e),c0:canvasXY(e),rect:null,pan:false,moved:false}; }
 });
+cv.addEventListener("pointermove",e=>{
+  if(mode!=="select"||!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId,canvasXY(e));
+  if(pinch&&ptrs.size>=2){ const [a,b]=[...ptrs.values()], d=hyp(a[0]-b[0],a[1]-b[1]), m=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+    // pan con il punto medio, poi zoom attorno al punto medio
+    if(sz.z===1){ fitView(); sz.zx=view.vx+view.vw/2; sz.zy=view.vy+view.vh/2; }
+    sz.zx-=(m[0]-pinch.m[0])/view.sc; sz.zy-=(m[1]-pinch.m[1])/view.sc; selView();
+    zoomAt(d/Math.max(1,pinch.d),m[0],m[1]); pinch={d,m}; return; }
+  if(!drag) return; const c=canvasXY(e);
+  if(!drag.moved&&hyp(c[0]-drag.c0[0],c[1]-drag.c0[1])>12*DPR) drag.moved=true;
+  if(!drag.moved) return;
+  if(boxMode){ const p=toImg(e), a=drag.p0; drag.rect={x:Math.min(a[0],p[0]),y:Math.min(a[1],p[1]),w:Math.abs(p[0]-a[0]),h:Math.abs(p[1]-a[1])}; drawSelect(); }
+  else if(sz.z>1){ const prev=drag.last||drag.c0; sz.zx-=(c[0]-prev[0])/view.sc; sz.zy-=(c[1]-prev[1])/view.sc; drag.last=c; drawSelect(); }
+});
+const ptrEnd=e=>{
+  if(mode!=="select"){ return; }
+  ptrs.delete(e.pointerId);
+  if(pinch){ if(ptrs.size<2) pinch=null; drag=null; return; }
+  if(!drag) return; const p=toImg(e);
+  if(boxMode&&drag.rect&&drag.rect.w>8&&drag.rect.h>8){ selRoi={cx:drag.rect.x+drag.rect.w/2,cy:drag.rect.y+drag.rect.h/2,s:Math.max(drag.rect.w,drag.rect.h)*1.25}; }
+  else if(!drag.moved){ const hit=selBoxes.filter(b=>p[0]>=b.x&&p[0]<=b.x+b.w&&p[1]>=b.y&&p[1]<=b.y+b.h).sort((a,b)=>a.w*a.h-b.w*b.h)[0];
+    // senza riquadro trovato: ritaglio proporzionato a quanto hai ingrandito
+    selRoi = hit? roiFromBox(hit) : {cx:p[0],cy:p[1],s:Math.max(48,Math.min(Math.min(W,H)*.35, .45*Math.min(view.vw,view.vh)))}; }
+  else { drag=null; return; }
+  drag=null; drawSelect(); hint(selRoi?"Sciatore scelto: premi Analizza (oppure tocca un altro punto)":"");
+};
+cv.addEventListener("pointerup",e=>{ if(mode==="select") return ptrEnd(e); if(mode==="play"&&!e.target.closest?.("button")) togglePlay(); });
+cv.addEventListener("pointercancel",e=>{ ptrs.delete(e.pointerId); if(ptrs.size<2) pinch=null; drag=null; });
 $("b_go").onclick=()=>{ if(selRoi) analyze(selT,selRoi); };
 
 // ---------- analisi ----------
